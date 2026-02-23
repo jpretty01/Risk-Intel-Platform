@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% block title %}Drift Monitor - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Feature Drift Monitor</h1>
+    <p class="page-subtitle">
+        Population Stability Index (PSI) and KL divergence between baseline (training) and current data.
+    </p>
+</div>
+
+{% if not drift_results %}
+<div class="empty-state">
+    <div class="empty-icon">D</div>
+    <div class="empty-title">No drift results available</div>
+    <div class="empty-desc">
+        Run <code>python -m program_risk_ai.cli drift-report</code> to generate the drift analysis.
+    </div>
+</div>
+{% else %}
+
+<!-- Summary cards -->
+{% set summary = drift_results.summary %}
+<div class="cards-grid cards-grid-4">
+    <div class="card card-stat">
+        <div class="card-stat-label">Features Checked</div>
+        <div class="card-stat-value">{{ summary.n_features_checked | default(0) }}</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Major Drift</div>
+        <div class="card-stat-value {% if summary.n_major_drift > 0 %}text-danger{% else %}text-success{% endif %}">
+            {{ summary.n_major_drift | default(0) }}
+        </div>
+        <div class="card-stat-sub">PSI >= 0.20</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Minor Drift</div>
+        <div class="card-stat-value {% if summary.n_minor_drift > 0 %}text-warning{% else %}text-success{% endif %}">
+            {{ summary.n_minor_drift | default(0) }}
+        </div>
+        <div class="card-stat-sub">0.10 <= PSI < 0.20</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">No Drift</div>
+        <div class="card-stat-value text-success">{{ summary.n_no_drift | default(0) }}</div>
+        <div class="card-stat-sub">PSI < 0.10</div>
+    </div>
+</div>
+
+<!-- Overall status banner -->
+{% set n_major = summary.n_major_drift | default(0) %}
+<div class="drift-status-banner {% if n_major == 0 %}drift-ok{% elif n_major <= 3 %}drift-warning{% else %}drift-critical{% endif %}">
+    {% if n_major == 0 %}
+    No significant drift detected. Model is operating within expected parameters.
+    {% elif n_major <= 3 %}
+    {{ n_major }} feature(s) show major drift. Monitor closely and consider retraining.
+    {% else %}
+    {{ n_major }} features show major drift. Retraining is strongly recommended.
+    {% endif %}
+</div>
+
+<!-- Metadata -->
+{% if drift_results.metadata %}
+<div class="drift-meta-row">
+    <span class="drift-meta-item">Computed: <strong>{{ drift_results.metadata.computed_at | default('--') }}</strong></span>
+    <span class="drift-meta-item">Baseline rows: <strong>{{ drift_results.metadata.baseline_n_rows | default('--') }}</strong></span>
+    <span class="drift-meta-item">Current rows: <strong>{{ drift_results.metadata.current_n_rows | default('--') }}</strong></span>
+</div>
+{% endif %}
+
+<!-- PSI chart image -->
+<div class="section">
+    <h2 class="section-title">PSI by Feature</h2>
+    <div class="chart-card chart-card-img chart-card-wide">
+        <img src="/drift-artifacts/drift_psi_chart.png" alt="PSI Bar Chart" class="metric-plot-img"
+             onerror="this.parentElement.innerHTML='<div class=chart-placeholder>PSI chart not available. Run drift-report first.</div>'">
+    </div>
+</div>
+
+<!-- Numeric feature drift table -->
+{% if drift_results.numeric %}
+<div class="section">
+    <h2 class="section-title">Numeric Feature Drift (PSI)</h2>
+    <div class="table-container">
+        <table class="data-table" id="drift-numeric-table">
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>PSI</th>
+                    <th>Status</th>
+                    <th>Baseline Mean</th>
+                    <th>Current Mean</th>
+                    <th>Baseline Std</th>
+                    <th>Current Std</th>
+                    <th>KS p-value</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for feat, result in drift_results.numeric.items() | sort(attribute='1.psi.psi', reverse=True) %}
+                {% set psi_info = result.psi %}
+                {% set ks_info = result.ks_test %}
+                {% set interp = psi_info.interpretation | default('unknown') %}
+                <tr class="{% if interp == 'major_drift' %}row-risk{% elif interp == 'minor_drift' %}row-warning{% endif %}">
+                    <td><code>{{ feat }}</code></td>
+                    <td class="text-right">
+                        <span class="psi-value psi-{{ interp }}">{{ "%.4f" | format(psi_info.psi | default(0)) }}</span>
+                    </td>
+                    <td>
+                        <span class="badge {% if interp == 'major_drift' %}badge-danger{% elif interp == 'minor_drift' %}badge-warning{% elif interp == 'no_drift' %}badge-success{% else %}badge-secondary{% endif %}">
+                            {{ interp | replace('_', ' ') | title }}
+                        </span>
+                    </td>
+                    <td class="text-right">{{ result.baseline_mean | default('--') }}</td>
+                    <td class="text-right">{{ result.current_mean | default('--') }}</td>
+                    <td class="text-right">{{ result.baseline_std | default('--') }}</td>
+                    <td class="text-right">{{ result.current_std | default('--') }}</td>
+                    <td class="text-right">{{ ks_info.p_value | default('--') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Categorical feature drift table -->
+{% if drift_results.categorical %}
+<div class="section">
+    <h2 class="section-title">Categorical Feature Drift (JS Divergence)</h2>
+    <div class="table-container">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Feature</th>
+                    <th>JS Divergence</th>
+                    <th>Status</th>
+                    <th>Chi2 Statistic</th>
+                    <th>Chi2 p-value</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for feat, result in drift_results.categorical.items() %}
+                {% set kl_info = result.kl_divergence %}
+                {% set chi2_info = result.chi_squared %}
+                {% set interp = kl_info.interpretation | default('unknown') %}
+                <tr class="{% if interp == 'major_drift' %}row-risk{% elif interp == 'minor_drift' %}row-warning{% endif %}">
+                    <td><code>{{ feat }}</code></td>
+                    <td class="text-right">{{ "%.4f" | format(kl_info.js_divergence | default(0)) }}</td>
+                    <td>
+                        <span class="badge {% if interp == 'major_drift' %}badge-danger{% elif interp == 'minor_drift' %}badge-warning{% elif interp == 'no_drift' %}badge-success{% else %}badge-secondary{% endif %}">
+                            {{ interp | replace('_', ' ') | title }}
+                        </span>
+                    </td>
+                    <td class="text-right">{{ chi2_info.statistic | default('--') }}</td>
+                    <td class="text-right">{{ chi2_info.p_value | default('--') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- Distribution comparison plots -->
+<div class="section">
+    <h2 class="section-title">Distribution Comparisons (Top Drifted Features)</h2>
+    <div class="dist-plots-grid">
+        {% for feat_name in top_drifted_features %}
+        <div class="chart-card chart-card-img">
+            <div class="chart-title">{{ feat_name }}</div>
+            <img src="/drift-artifacts/dist_{{ feat_name }}.png" alt="Distribution: {{ feat_name }}" class="metric-plot-img"
+                 onerror="this.style.display='none'">
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}

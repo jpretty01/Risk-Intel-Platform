@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Program Risk AI{% endblock %}</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <!-- Chart.js for client-side charting -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="nav-logo">PRA</span>
+            <span class="nav-title">Program Risk AI</span>
+        </div>
+        <ul class="nav-links">
+            <li><a href="/" class="nav-link {% if active_page == 'home' %}active{% endif %}">Home</a></li>
+            <li><a href="/projects" class="nav-link {% if active_page == 'projects' %}active{% endif %}">Projects</a></li>
+            <li><a href="/predict" class="nav-link {% if active_page == 'predict' %}active{% endif %}">Predict</a></li>
+            <li><a href="/metrics" class="nav-link {% if active_page == 'metrics' %}active{% endif %}">Metrics</a></li>
+            <li><a href="/drift" class="nav-link {% if active_page == 'drift' %}active{% endif %}">Drift</a></li>
+        </ul>
+        <div class="nav-status">
+            <span id="api-status-indicator" class="status-dot status-unknown" title="API Status"></span>
+            <span id="api-status-text" class="status-text">Checking...</span>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        {% if flash_message %}
+        <div class="flash-message flash-{{ flash_type | default('info') }}">
+            {{ flash_message }}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <div class="footer-inner">
+            <span>Program Risk AI v1.0.0</span>
+            <span class="footer-sep">|</span>
+            <span>Defense-Aligned ML Platform</span>
+            <span class="footer-sep">|</span>
+            <a href="http://localhost:8000/docs" target="_blank" class="footer-link">API Docs</a>
+        </div>
+    </footer>
+
+    <script src="/static/app.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

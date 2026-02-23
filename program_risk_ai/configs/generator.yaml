@@ -1,0 +1,107 @@
+# ── Synthetic Data Generator Configuration ────────────────────────────────────
+# All parameters here control the shape and characteristics of the generated
+# synthetic program control dataset. Adjust to simulate different environments.
+
+# Global random seed. Every random operation in the generator must consume
+# this seed (or a deterministic derivative) so runs are fully reproducible.
+seed: 42
+
+# Number of distinct programs/projects to generate.
+n_projects: 200
+
+# Number of weekly reporting periods per project.
+# Real DoD programs often run 52-260 weeks; we keep it short for fast demos.
+n_weeks: 52
+
+# Output paths (relative to project root). Created at runtime if missing.
+output_dir: data/raw
+
+# ── Program metadata distributions ───────────────────────────────────────────
+program_types:
+  # Weights determine sampling probability. Must sum to 1.0.
+  - name: "C2"          # Command and Control
+    weight: 0.20
+  - name: "ISR"         # Intelligence, Surveillance, Reconnaissance
+    weight: 0.20
+  - name: "Logistics"
+    weight: 0.15
+  - name: "Cyber"
+    weight: 0.15
+  - name: "Training"
+    weight: 0.15
+  - name: "Sustainment"
+    weight: 0.15
+
+contractor_sizes:
+  - name: "Large"       # Prime contractors with >5000 employees
+    weight: 0.40
+  - name: "Medium"      # 500-5000 employees
+    weight: 0.35
+  - name: "Small"       # <500 employees, often subcontractors
+    weight: 0.25
+
+# ── EVM parameter ranges ─────────────────────────────────────────────────────
+# Budget at Completion (BAC) in millions of dollars.
+bac_range:
+  min: 5.0
+  max: 500.0
+
+# Starting CPI and SPI (performance indices at week 1).
+# Values < 1.0 indicate cost/schedule overrun; > 1.0 indicates under-run.
+initial_cpi_range:
+  min: 0.85
+  max: 1.15
+
+initial_spi_range:
+  min: 0.85
+  max: 1.15
+
+# Week-over-week drift in CPI/SPI (random walk std dev).
+# Smaller values = more stable programs.
+cpi_drift_std: 0.02
+spi_drift_std: 0.02
+
+# ── Risk register parameters ──────────────────────────────────────────────────
+max_open_risks: 30
+avg_risk_score_range:
+  min: 1.0
+  max: 9.0
+
+risk_categories:
+  - "Technical"
+  - "Schedule"
+  - "Cost"
+  - "Programmatic"
+  - "External"
+
+# ── Change control parameters ─────────────────────────────────────────────────
+max_change_requests_open: 20
+scope_change_index_range:
+  min: 0.0
+  max: 1.0
+
+# ── Staffing parameters ───────────────────────────────────────────────────────
+planned_fte_range:
+  min: 10
+  max: 500
+
+# Actual FTE as a fraction of planned (mean, std for normal distribution).
+fte_ratio_mean: 0.95
+fte_ratio_std: 0.08
+
+# ── Label generation (hidden rules + noise) ───────────────────────────────────
+# These thresholds define the "ground truth" decision boundary.
+# They are intentionally not exposed in the UI to simulate real-world opacity.
+cost_overrun_cpi_threshold: 0.95   # CPI below this triggers overrun signal
+cost_overrun_noise_std: 0.10       # Gaussian noise added to label probability
+schedule_slip_base_days: 14        # Base slip days when SPI < threshold
+schedule_slip_spi_threshold: 0.95
+schedule_slip_noise_std: 5.0       # Days of noise added to regression target
+
+# ── Drift simulation (used by drift module) ───────────────────────────────────
+# When generating "drifted" data, these multipliers are applied to the
+# baseline parameters above to simulate distribution shift.
+drift:
+  cpi_drift_std_multiplier: 2.5   # Increase volatility to simulate degradation
+  avg_risk_score_multiplier: 1.4  # Higher average risk scores in drifted data
+  fte_ratio_mean_shift: -0.10     # Staffing shortfall in drifted scenario

@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block title %}Projects - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Programs</h1>
+    <p class="page-subtitle">Browse and filter all programs in the dataset.</p>
+</div>
+
+<!-- Filter bar -->
+<div class="filter-bar">
+    <form id="filter-form" method="get" action="/projects" class="filter-form">
+        <div class="filter-group">
+            <label for="search" class="filter-label">Search</label>
+            <input
+                type="text"
+                id="search"
+                name="search"
+                class="filter-input"
+                placeholder="Project ID..."
+                value="{{ filters.search | default('') }}"
+            >
+        </div>
+        <div class="filter-group">
+            <label for="program_type" class="filter-label">Program Type</label>
+            <select id="program_type" name="program_type" class="filter-select">
+                <option value="">All Types</option>
+                {% for pt in program_types %}
+                <option value="{{ pt }}" {% if filters.program_type == pt %}selected{% endif %}>{{ pt }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="contractor_size" class="filter-label">Contractor Size</label>
+            <select id="contractor_size" name="contractor_size" class="filter-select">
+                <option value="">All Sizes</option>
+                <option value="Large" {% if filters.contractor_size == 'Large' %}selected{% endif %}>Large</option>
+                <option value="Medium" {% if filters.contractor_size == 'Medium' %}selected{% endif %}>Medium</option>
+                <option value="Small" {% if filters.contractor_size == 'Small' %}selected{% endif %}>Small</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="risk_filter" class="filter-label">Risk Status</label>
+            <select id="risk_filter" name="risk_filter" class="filter-select">
+                <option value="">All</option>
+                <option value="overrun" {% if filters.risk_filter == 'overrun' %}selected{% endif %}>Overrun Predicted</option>
+                <option value="on_track" {% if filters.risk_filter == 'on_track' %}selected{% endif %}>On Track</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">Apply Filters</button>
+            <a href="/projects" class="btn btn-secondary">Clear</a>
+        </div>
+    </form>
+</div>
+
+<!-- Results count -->
+<div class="results-meta">
+    Showing <strong>{{ projects | length }}</strong> of <strong>{{ total_count }}</strong> programs
+</div>
+
+<!-- Projects table -->
+{% if projects %}
+<div class="table-container">
+    <table class="data-table sortable-table" id="projects-table">
+        <thead>
+            <tr>
+                <th class="sortable" data-col="project_id">Project ID</th>
+                <th class="sortable" data-col="program_type">Type</th>
+                <th class="sortable" data-col="contractor_size">Contractor</th>
+                <th class="sortable" data-col="bac_millions">BAC ($M)</th>
+                <th class="sortable" data-col="cpi">CPI</th>
+                <th class="sortable" data-col="spi">SPI</th>
+                <th class="sortable" data-col="avg_risk_score">Risk Score</th>
+                <th class="sortable" data-col="cost_overrun_label">Overrun</th>
+                <th class="sortable" data-col="schedule_slip_days">Slip (days)</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in projects %}
+            <tr class="table-row {% if p.cost_overrun_label == 1 %}row-risk{% endif %}">
+                <td><code>{{ p.project_id }}</code></td>
+                <td><span class="badge badge-type">{{ p.program_type }}</span></td>
+                <td>{{ p.contractor_size }}</td>
+                <td class="text-right">{{ "%.1f" | format(p.bac_millions) }}</td>
+                <td class="text-right {% if p.cpi < 0.95 %}text-danger{% elif p.cpi > 1.05 %}text-success{% endif %}">
+                    {{ "%.3f" | format(p.cpi) }}
+                </td>
+                <td class="text-right {% if p.spi < 0.95 %}text-danger{% elif p.spi > 1.05 %}text-success{% endif %}">
+                    {{ "%.3f" | format(p.spi) }}
+                </td>
+                <td class="text-right">
+                    <span class="risk-score-pill risk-{{ 'high' if p.avg_risk_score >= 7 else 'medium' if p.avg_risk_score >= 4 else 'low' }}">
+                        {{ "%.1f" | format(p.avg_risk_score) }}
+                    </span>
+                </td>
+                <td class="text-center">
+                    {% if p.cost_overrun_label == 1 %}
+                    <span class="badge badge-danger">Yes</span>
+                    {% else %}
+                    <span class="badge badge-success">No</span>
+                    {% endif %}
+                </td>
+                <td class="text-right">{{ "%.1f" | format(p.schedule_slip_days) }}</td>
+                <td>
+                    <a href="/projects/{{ p.project_id }}" class="btn btn-sm btn-secondary">View</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<div class="pagination">
+    {% if current_page > 1 %}
+    <a href="/projects?page={{ current_page - 1 }}&{{ query_string }}" class="page-btn">Previous</a>
+    {% endif %}
+    {% for p in range(1, total_pages + 1) %}
+    <a href="/projects?page={{ p }}&{{ query_string }}"
+       class="page-btn {% if p == current_page %}page-btn-active{% endif %}">{{ p }}</a>
+    {% endfor %}
+    {% if current_page < total_pages %}
+    <a href="/projects?page={{ current_page + 1 }}&{{ query_string }}" class="page-btn">Next</a>
+    {% endif %}
+</div>
+{% endif %}
+
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">P</div>
+    <div class="empty-title">No programs found</div>
+    <div class="empty-desc">
+        {% if filters.search or filters.program_type or filters.contractor_size %}
+        No programs match your current filters. <a href="/projects">Clear filters</a> to see all programs.
+        {% else %}
+        No dataset found. Run <code>python -m program_risk_ai.cli generate-data</code> to generate data.
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Client-side table sorting.
+document.addEventListener('DOMContentLoaded', function() {
+    var table = document.getElementById('projects-table');
+    if (!table) return;
+
+    var headers = table.querySelectorAll('th.sortable');
+    var sortState = { col: null, asc: true };
+
+    headers.forEach(function(th) {
+        th.style.cursor = 'pointer';
+        th.addEventListener('click', function() {
+            var col = th.getAttribute('data-col');
+            if (sortState.col === col) {
+                sortState.asc = !sortState.asc;
+            } else {
+                sortState.col = col;
+                sortState.asc = true;
+            }
+            sortTable(table, col, sortState.asc);
+            // Update sort indicators.
+            headers.forEach(function(h) { h.classList.remove('sort-asc', 'sort-desc'); });
+            th.classList.add(sortState.asc ? 'sort-asc' : 'sort-desc');
+        });
+    });
+});
+
+function sortTable(table, col, asc) {
+    var colIndex = -1;
+    var headers = table.querySelectorAll('th');
+    headers.forEach(function(th, i) {
+        if (th.getAttribute('data-col') === col) colIndex = i;
+    });
+    if (colIndex === -1) return;
+
+    var tbody = table.querySelector('tbody');
+    var rows = Array.from(tbody.querySelectorAll('tr'));
+
+    rows.sort(function(a, b) {
+        var aVal = a.cells[colIndex] ? a.cells[colIndex].textContent.trim() : '';
+        var bVal = b.cells[colIndex] ? b.cells[colIndex].textContent.trim() : '';
+        var aNum = parseFloat(aVal);
+        var bNum = parseFloat(bVal);
+        if (!isNaN(aNum) && !isNaN(bNum)) {
+            return asc ? aNum - bNum : bNum - aNum;
+        }
+        return asc ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+    });
+
+    rows.forEach(function(row) { tbody.appendChild(row); });
+}
+</script>
+{% endblock %}

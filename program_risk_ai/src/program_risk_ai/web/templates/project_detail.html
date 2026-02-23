@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+{% block title %}{{ project_id }} - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="breadcrumb">
+        <a href="/projects" class="breadcrumb-link">Projects</a>
+        <span class="breadcrumb-sep">/</span>
+        <span>{{ project_id }}</span>
+    </div>
+    <h1 class="page-title">{{ project_id }}</h1>
+    <div class="project-meta-row">
+        <span class="badge badge-type">{{ metadata.program_type | default('--') }}</span>
+        <span class="badge badge-secondary">{{ metadata.contractor_size | default('--') }}</span>
+        <span class="meta-item">BAC: <strong>${{ "%.1f" | format(metadata.bac_millions | default(0)) }}M</strong></span>
+        <span class="meta-item">{{ n_weeks }} weeks of data</span>
+    </div>
+</div>
+
+<!-- Latest period summary cards -->
+{% if latest %}
+<div class="cards-grid cards-grid-5">
+    <div class="card card-stat">
+        <div class="card-stat-label">CPI</div>
+        <div class="card-stat-value {% if latest.cpi < 0.95 %}text-danger{% elif latest.cpi > 1.05 %}text-success{% endif %}">
+            {{ "%.3f" | format(latest.cpi) }}
+        </div>
+        <div class="card-stat-sub">Cost Performance Index</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">SPI</div>
+        <div class="card-stat-value {% if latest.spi < 0.95 %}text-danger{% elif latest.spi > 1.05 %}text-success{% endif %}">
+            {{ "%.3f" | format(latest.spi) }}
+        </div>
+        <div class="card-stat-sub">Schedule Performance Index</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Avg Risk Score</div>
+        <div class="card-stat-value {% if latest.avg_risk_score >= 7 %}text-danger{% elif latest.avg_risk_score >= 4 %}text-warning{% endif %}">
+            {{ "%.1f" | format(latest.avg_risk_score) }}
+        </div>
+        <div class="card-stat-sub">1-9 scale</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Cost Overrun</div>
+        <div class="card-stat-value {% if latest.cost_overrun_label == 1 %}text-danger{% else %}text-success{% endif %}">
+            {{ 'Yes' if latest.cost_overrun_label == 1 else 'No' }}
+        </div>
+        <div class="card-stat-sub">Label (latest week)</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Schedule Slip</div>
+        <div class="card-stat-value {% if latest.schedule_slip_days > 14 %}text-danger{% elif latest.schedule_slip_days > 0 %}text-warning{% else %}text-success{% endif %}">
+            {{ "%.0f" | format(latest.schedule_slip_days) }}
+        </div>
+        <div class="card-stat-sub">days projected</div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Charts row -->
+<div class="charts-row">
+    <!-- CPI / SPI over time -->
+    <div class="chart-card">
+        <div class="chart-title">CPI and SPI Over Time</div>
+        <canvas id="cpi-spi-chart" height="220"></canvas>
+    </div>
+    <!-- Risk score over time -->
+    <div class="chart-card">
+        <div class="chart-title">Average Risk Score Over Time</div>
+        <canvas id="risk-chart" height="220"></canvas>
+    </div>
+</div>
+
+<div class="charts-row">
+    <!-- Staffing over time -->
+    <div class="chart-card">
+        <div class="chart-title">FTE Utilization Over Time</div>
+        <canvas id="fte-chart" height="220"></canvas>
+    </div>
+    <!-- Sentiment over time -->
+    <div class="chart-card">
+        <div class="chart-title">Sentiment Score Over Time</div>
+        <canvas id="sentiment-chart" height="220"></canvas>
+    </div>
+</div>
+
+<!-- Run prediction for this project -->
+<div class="section">
+    <h2 class="section-title">Run Prediction for Latest Period</h2>
+    <p class="section-desc">
+        Click below to run the risk prediction model using the latest reporting period data for this program.
+    </p>
+    <button id="run-prediction-btn" class="btn btn-primary" onclick="runProjectPrediction()">
+        Run Prediction
+    </button>
+    <div id="prediction-result" class="prediction-result hidden"></div>
+</div>
+
+<!-- Weekly data table -->
+<div class="section">
+    <h2 class="section-title">Weekly Reporting Data</h2>
+    <div class="table-container table-scrollable">
+        <table class="data-table data-table-sm">
+            <thead>
+                <tr>
+                    <th>Week</th>
+                    <th>Date</th>
+                    <th>CPI</th>
+                    <th>SPI</th>
+                    <th>Risk Score</th>
+                    <th>Open Risks</th>
+                    <th>Scope Idx</th>
+                    <th>FTE Util.</th>
+                    <th>Sentiment</th>
+                    <th>Overrun</th>
+                    <th>Slip (d)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in timeseries %}
+                <tr>
+                    <td>{{ row.week_number }}</td>
+                    <td>{{ row.report_date | default('--') }}</td>
+                    <td class="{% if row.cpi < 0.95 %}text-danger{% elif row.cpi > 1.05 %}text-success{% endif %}">
+                        {{ "%.3f" | format(row.cpi) }}
+                    </td>
+                    <td class="{% if row.spi < 0.95 %}text-danger{% elif row.spi > 1.05 %}text-success{% endif %}">
+                        {{ "%.3f" | format(row.spi) }}
+                    </td>
+                    <td>{{ "%.1f" | format(row.avg_risk_score) }}</td>
+                    <td>{{ row.open_risks_count | default('--') }}</td>
+                    <td>{{ "%.3f" | format(row.scope_change_index) }}</td>
+                    <td>{{ "%.3f" | format(row.fte_utilization_ratio) }}</td>
+                    <td class="{% if row.sentiment_score < -0.2 %}text-danger{% elif row.sentiment_score > 0.2 %}text-success{% endif %}">
+                        {{ "%.3f" | format(row.sentiment_score) }}
+                    </td>
+                    <td>
+                        {% if row.cost_overrun_label == 1 %}
+                        <span class="badge badge-danger">Yes</span>
+                        {% else %}
+                        <span class="badge badge-success">No</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ "%.1f" | format(row.schedule_slip_days) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Serialize timeseries data from server into JS.
+var timeseriesData = {{ timeseries_json | safe }};
+var latestData = {{ latest_json | safe }};
+
+document.addEventListener('DOMContentLoaded', function() {
+    renderCpiSpiChart();
+    renderRiskChart();
+    renderFteChart();
+    renderSentimentChart();
+});
+
+function getWeeks() {
+    return timeseriesData.map(function(r) { return 'W' + r.week_number; });
+}
+
+function renderCpiSpiChart() {
+    var ctx = document.getElementById('cpi-spi-chart');
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: getWeeks(),
+            datasets: [
+                {
+                    label: 'CPI',
+                    data: timeseriesData.map(function(r) { return r.cpi; }),
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59,130,246,0.08)',
+                    tension: 0.3,
+                    pointRadius: 2,
+                },
+                {
+                    label: 'SPI',
+                    data: timeseriesData.map(function(r) { return r.spi; }),
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16,185,129,0.08)',
+                    tension: 0.3,
+                    pointRadius: 2,
+                },
+                {
+                    label: 'Threshold (1.0)',
+                    data: timeseriesData.map(function() { return 1.0; }),
+                    borderColor: '#ef4444',
+                    borderDash: [5, 5],
+                    pointRadius: 0,
+                    borderWidth: 1,
+                },
+            ]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { position: 'top' } },
+            scales: {
+                y: { min: 0.5, max: 1.5, title: { display: true, text: 'Index Value' } }
+            }
+        }
+    });
+}
+
+function renderRiskChart() {
+    var ctx = document.getElementById('risk-chart');
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: getWeeks(),
+            datasets: [{
+                label: 'Avg Risk Score',
+                data: timeseriesData.map(function(r) { return r.avg_risk_score; }),
+                borderColor: '#f59e0b',
+                backgroundColor: 'rgba(245,158,11,0.1)',
+                tension: 0.3,
+                pointRadius: 2,
+                fill: true,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { position: 'top' } },
+            scales: {
+                y: { min: 1, max: 9, title: { display: true, text: 'Risk Score (1-9)' } }
+            }
+        }
+    });
+}
+
+function renderFteChart() {
+    var ctx = document.getElementById('fte-chart');
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: getWeeks(),
+            datasets: [{
+                label: 'FTE Utilization',
+                data: timeseriesData.map(function(r) { return r.fte_utilization_ratio; }),
+                borderColor: '#8b5cf6',
+                backgroundColor: 'rgba(139,92,246,0.08)',
+                tension: 0.3,
+                pointRadius: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { position: 'top' } },
+            scales: {
+                y: { min: 0, max: 1.5, title: { display: true, text: 'Actual / Planned FTE' } }
+            }
+        }
+    });
+}
+
+function renderSentimentChart() {
+    var ctx = document.getElementById('sentiment-chart');
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: getWeeks(),
+            datasets: [{
+                label: 'Sentiment Score',
+                data: timeseriesData.map(function(r) { return r.sentiment_score; }),
+                backgroundColor: timeseriesData.map(function(r) {
+                    return r.sentiment_score >= 0 ? 'rgba(16,185,129,0.7)' : 'rgba(239,68,68,0.7)';
+                }),
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { position: 'top' } },
+            scales: {
+                y: { min: -1, max: 1, title: { display: true, text: 'Sentiment (-1 to +1)' } }
+            }
+        }
+    });
+}
+
+function runProjectPrediction() {
+    var btn = document.getElementById('run-prediction-btn');
+    var resultDiv = document.getElementById('prediction-result');
+    if (!latestData) {
+        resultDiv.innerHTML = '<div class="alert alert-danger">No data available for prediction.</div>';
+        resultDiv.classList.remove('hidden');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Running...';
+    resultDiv.classList.add('hidden');
+
+    // Build prediction payload from latest period data.
+    var payload = {
+        cpi: latestData.cpi || 1.0,
+        spi: latestData.spi || 1.0,
+        cv: latestData.cv || 0.0,
+        sv: latestData.sv || 0.0,
+        tcpi: latestData.tcpi || 1.0,
+        vac_pct: latestData.vac_pct || 0.0,
+        eac_growth_pct: latestData.eac_growth_pct || 0.0,
+        bac_millions: latestData.bac_millions || 50.0,
+        open_risks_count: latestData.open_risks_count || 5,
+        avg_risk_score: latestData.avg_risk_score || 5.0,
+        newly_added_risks: latestData.newly_added_risks || 1,
+        closed_risks: latestData.closed_risks || 1,
+        change_requests_open: latestData.change_requests_open || 3,
+        change_requests_approved: latestData.change_requests_approved || 1,
+        change_requests_rejected: latestData.change_requests_rejected || 0,
+        scope_change_index: latestData.scope_change_index || 0.1,
+        planned_fte: latestData.planned_fte || 50.0,
+        actual_fte: latestData.actual_fte || 48.0,
+        fte_utilization_ratio: latestData.fte_utilization_ratio || 0.96,
+        attrition_events: latestData.attrition_events || 0,
+        skill_gap_index: latestData.skill_gap_index || 0.1,
+        sentiment_score: latestData.sentiment_score || 0.0,
+        week_number: latestData.week_number || 26,
+        program_type: latestData.program_type || 'C2',
+        contractor_size: latestData.contractor_size || 'Large',
+        top_risk_category: latestData.top_risk_category || 'Technical',
+    };
+
+    fetch('http://localhost:8000/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    })
+    .then(function(response) { return response.json(); })
+    .then(function(data) {
+        btn.disabled = false;
+        btn.textContent = 'Run Prediction';
+        renderPredictionResult(data, resultDiv);
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = 'Run Prediction';
+        resultDiv.innerHTML = '<div class="alert alert-danger">Prediction failed: ' + err.message + '. Is the API server running?</div>';
+        resultDiv.classList.remove('hidden');
+    });
+}
+
+function renderPredictionResult(data, container) {
+    if (data.detail) {
+        container.innerHTML = '<div class="alert alert-danger">Error: ' + JSON.stringify(data.detail) + '</div>';
+        container.classList.remove('hidden');
+        return;
+    }
+
+    var riskClass = {
+        'LOW': 'badge-success',
+        'MEDIUM': 'badge-warning',
+        'HIGH': 'badge-danger',
+        'CRITICAL': 'badge-critical',
+    }[data.risk_level] || 'badge-secondary';
+
+    var topFeatures = '';
+    if (data.top_features_clf && data.top_features_clf.length > 0) {
+        topFeatures = '<div class="shap-list">';
+        data.top_features_clf.slice(0, 5).forEach(function(f) {
+            var dir = f.direction === 'increases_risk' ? 'shap-positive' : 'shap-negative';
+            topFeatures += '<div class="shap-item ' + dir + '">';
+            topFeatures += '<span class="shap-feature">' + f.feature + '</span>';
+            topFeatures += '<span class="shap-value">' + (f.shap_value > 0 ? '+' : '') + f.shap_value.toFixed(4) + '</span>';
+            topFeatures += '</div>';
+        });
+        topFeatures += '</div>';
+    }
+
+    container.innerHTML = [
+        '<div class="prediction-box">',
+        '<div class="prediction-header">',
+        '<span class="prediction-label">Prediction Result</span>',
+        '<span class="badge ' + riskClass + ' badge-lg">' + data.risk_level + '</span>',
+        '</div>',
+        '<div class="prediction-metrics">',
+        '<div class="pred-metric"><span class="pred-metric-label">Overrun Probability</span>',
+        '<span class="pred-metric-value">' + (data.cost_overrun_probability * 100).toFixed(1) + '%</span></div>',
+        '<div class="pred-metric"><span class="pred-metric-label">Overrun Predicted</span>',
+        '<span class="pred-metric-value">' + (data.cost_overrun_label === 1 ? 'Yes' : 'No') + '</span></div>',
+        '<div class="pred-metric"><span class="pred-metric-label">Schedule Slip</span>',
+        '<span class="pred-metric-value">' + data.schedule_slip_days_pred.toFixed(1) + ' days</span></div>',
+        '<div class="pred-metric"><span class="pred-metric-label">Run ID</span>',
+        '<span class="pred-metric-value"><code>' + data.run_id + '</code></span></div>',
+        '</div>',
+        topFeatures ? '<div class="shap-section"><div class="shap-title">Top Risk Drivers (SHAP)</div>' + topFeatures + '</div>' : '',
+        '</div>',
+    ].join('');
+    container.classList.remove('hidden');
+}
+</script>
+{% endblock %}

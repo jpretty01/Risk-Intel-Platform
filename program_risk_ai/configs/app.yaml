@@ -1,0 +1,42 @@
+# ── Application Server Configuration ─────────────────────────────────────────
+# Controls both the API server and the web UI server.
+# Values here are defaults; environment variables in .env take precedence.
+
+api:
+  host: "127.0.0.1"
+  port: 8000
+  # Number of worker processes. Keep at 1 for local dev to avoid model reload overhead.
+  workers: 1
+  # Log level for uvicorn
+  log_level: "info"
+  # Reload on code change (development only)
+  reload: true
+
+web:
+  host: "127.0.0.1"
+  port: 8080
+  workers: 1
+  log_level: "info"
+  reload: true
+
+# ── Rate limiting (in-memory, demonstration only) ────────────────────────────
+rate_limit:
+  # Maximum number of requests per window per client IP.
+  max_requests: 60
+  # Window size in seconds.
+  window_seconds: 60
+
+# ── Artifact paths (relative to project root) ────────────────────────────────
+# The app reads model artifacts from these paths at startup.
+artifacts_dir: data/processed/artifacts
+runs_dir: runs
+data_dir: data
+
+# ── Session configuration ─────────────────────────────────────────────────────
+# We use a simple signed cookie session (Starlette SessionMiddleware).
+# The secret key MUST be overridden via the SECRET_KEY environment variable
+# before deploying anywhere beyond localhost.
+session:
+  cookie_name: "program_risk_session"
+  max_age: 86400   # 24 hours in seconds
+  https_only: false  # Set to true in production behind TLS

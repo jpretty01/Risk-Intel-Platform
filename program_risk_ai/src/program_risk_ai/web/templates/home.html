@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Home - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Program Risk Intelligence Platform</h1>
+    <p class="page-subtitle">
+        AI-enabled cost overrun and schedule slip prediction for acquisition programs.
+    </p>
+</div>
+
+<!-- Summary cards -->
+<div class="cards-grid">
+    <div class="card card-stat">
+        <div class="card-stat-label">Total Programs</div>
+        <div class="card-stat-value" id="stat-total-programs">{{ summary.total_programs | default('--') }}</div>
+        <div class="card-stat-sub">in dataset</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">High Risk Programs</div>
+        <div class="card-stat-value text-danger" id="stat-high-risk">{{ summary.high_risk_count | default('--') }}</div>
+        <div class="card-stat-sub">cost overrun predicted</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Model ROC-AUC</div>
+        <div class="card-stat-value text-success" id="stat-roc-auc">{{ summary.roc_auc | default('--') }}</div>
+        <div class="card-stat-sub">classification performance</div>
+    </div>
+    <div class="card card-stat">
+        <div class="card-stat-label">Schedule MAE</div>
+        <div class="card-stat-value" id="stat-mae">{{ summary.mae | default('--') }}</div>
+        <div class="card-stat-sub">days (regression)</div>
+    </div>
+</div>
+
+<!-- Navigation tiles -->
+<div class="tiles-grid">
+    <a href="/projects" class="tile">
+        <div class="tile-icon">P</div>
+        <div class="tile-content">
+            <div class="tile-title">Projects</div>
+            <div class="tile-desc">Browse and search all programs in the dataset. Filter by type, contractor size, and risk level.</div>
+        </div>
+    </a>
+    <a href="/predict" class="tile">
+        <div class="tile-icon">R</div>
+        <div class="tile-content">
+            <div class="tile-title">Predict</div>
+            <div class="tile-desc">Enter program metrics and run real-time risk prediction with SHAP-based explanations.</div>
+        </div>
+    </a>
+    <a href="/metrics" class="tile">
+        <div class="tile-icon">M</div>
+        <div class="tile-content">
+            <div class="tile-title">Model Metrics</div>
+            <div class="tile-desc">View ROC curves, confusion matrices, calibration plots, and slice-based evaluation results.</div>
+        </div>
+    </a>
+    <a href="/drift" class="tile">
+        <div class="tile-icon">D</div>
+        <div class="tile-content">
+            <div class="tile-title">Drift Monitor</div>
+            <div class="tile-desc">Track feature distribution drift between baseline and current data using PSI and KL divergence.</div>
+        </div>
+    </a>
+</div>
+
+<!-- Recent activity -->
+{% if recent_runs %}
+<div class="section">
+    <h2 class="section-title">Recent Runs</h2>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Run ID</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Started</th>
+                <th>Git Hash</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for run in recent_runs %}
+            <tr>
+                <td><code>{{ run.run_id }}</code></td>
+                <td><span class="badge badge-type">{{ run.run_type }}</span></td>
+                <td>
+                    <span class="badge badge-{{ 'success' if run.status == 'completed' else 'danger' if run.status == 'failed' else 'warning' }}">
+                        {{ run.status }}
+                    </span>
+                </td>
+                <td>{{ run.started_at[:19] | replace('T', ' ') if run.started_at else '--' }}</td>
+                <td><code>{{ run.git_hash | default('--') }}</code></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+<!-- System status -->
+<div class="section">
+    <h2 class="section-title">System Status</h2>
+    <div class="status-grid">
+        <div class="status-item">
+            <span class="status-label">API Server</span>
+            <span id="api-status-badge" class="badge badge-warning">Checking...</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">Model Loaded</span>
+            <span id="model-status-badge" class="badge badge-warning">Checking...</span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">Dataset</span>
+            <span class="badge {{ 'badge-success' if summary.dataset_exists else 'badge-danger' }}">
+                {{ 'Available' if summary.dataset_exists else 'Not Generated' }}
+            </span>
+        </div>
+        <div class="status-item">
+            <span class="status-label">Artifacts</span>
+            <span class="badge {{ 'badge-success' if summary.artifacts_exist else 'badge-danger' }}">
+                {{ 'Available' if summary.artifacts_exist else 'Not Trained' }}
+            </span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Check API health on page load and update status indicators.
+document.addEventListener('DOMContentLoaded', function() {
+    checkApiHealth();
+});
+
+function checkApiHealth() {
+    fetch('http://localhost:8000/health')
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+            // Update navbar indicator.
+            var dot = document.getElementById('api-status-indicator');
+            var text = document.getElementById('api-status-text');
+            dot.className = 'status-dot status-ok';
+            text.textContent = 'API Online';
+
+            // Update home page badges.
+            var apiBadge = document.getElementById('api-status-badge');
+            var modelBadge = document.getElementById('model-status-badge');
+            if (apiBadge) {
+                apiBadge.textContent = 'Online';
+                apiBadge.className = 'badge badge-success';
+            }
+            if (modelBadge) {
+                modelBadge.textContent = data.model_loaded ? 'Loaded' : 'Not Loaded';
+                modelBadge.className = data.model_loaded ? 'badge badge-success' : 'badge badge-danger';
+            }
+        })
+        .catch(function() {
+            var dot = document.getElementById('api-status-indicator');
+            var text = document.getElementById('api-status-text');
+            dot.className = 'status-dot status-error';
+            text.textContent = 'API Offline';
+
+            var apiBadge = document.getElementById('api-status-badge');
+            if (apiBadge) {
+                apiBadge.textContent = 'Offline';
+                apiBadge.className = 'badge badge-danger';
+            }
+        });
+}
+</script>
+{% endblock %}

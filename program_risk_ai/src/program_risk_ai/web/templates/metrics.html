@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Model Metrics - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Model Evaluation Metrics</h1>
+    <p class="page-subtitle">
+        Classification and regression performance on the held-out test set.
+    </p>
+</div>
+
+{% if not metrics %}
+<div class="empty-state">
+    <div class="empty-icon">M</div>
+    <div class="empty-title">No metrics available</div>
+    <div class="empty-desc">
+        Run <code>python -m program_risk_ai.cli evaluate</code> to generate evaluation metrics.
+    </div>
+</div>
+{% else %}
+
+<!-- Classification metrics -->
+<div class="section">
+    <h2 class="section-title">Cost Overrun Classification</h2>
+    <div class="cards-grid cards-grid-4">
+        <div class="card card-stat">
+            <div class="card-stat-label">ROC-AUC</div>
+            <div class="card-stat-value text-success">{{ metrics.classification.roc_auc | default('--') }}</div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">PR-AUC</div>
+            <div class="card-stat-value">{{ metrics.classification.pr_auc | default('--') }}</div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">F1 Score</div>
+            <div class="card-stat-value">{{ metrics.classification.f1 | default('--') }}</div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">Brier Score</div>
+            <div class="card-stat-value">{{ metrics.classification.brier_score | default('--') }}</div>
+        </div>
+    </div>
+
+    <div class="metrics-detail-grid">
+        <div class="metric-detail-item">
+            <span class="metric-detail-label">Precision</span>
+            <span class="metric-detail-value">{{ metrics.classification.precision | default('--') }}</span>
+        </div>
+        <div class="metric-detail-item">
+            <span class="metric-detail-label">Recall</span>
+            <span class="metric-detail-value">{{ metrics.classification.recall | default('--') }}</span>
+        </div>
+        <div class="metric-detail-item">
+            <span class="metric-detail-label">Threshold</span>
+            <span class="metric-detail-value">{{ metrics.classification.threshold | default('0.5') }}</span>
+        </div>
+        <div class="metric-detail-item">
+            <span class="metric-detail-label">Test Samples</span>
+            <span class="metric-detail-value">{{ metrics.classification.n_samples | default('--') }}</span>
+        </div>
+        <div class="metric-detail-item">
+            <span class="metric-detail-label">Prevalence</span>
+            <span class="metric-detail-value">{{ metrics.classification.prevalence | default('--') }}</span>
+        </div>
+    </div>
+</div>
+
+<!-- Classification plots -->
+<div class="charts-row">
+    {% if plots.roc_curve %}
+    <div class="chart-card chart-card-img">
+        <div class="chart-title">ROC Curve</div>
+        <img src="/artifacts/roc_curve.png" alt="ROC Curve" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Plot not available. Run evaluate first.</div>'">
+    </div>
+    {% endif %}
+    {% if plots.confusion_matrix %}
+    <div class="chart-card chart-card-img">
+        <div class="chart-title">Confusion Matrix</div>
+        <img src="/artifacts/confusion_matrix.png" alt="Confusion Matrix" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Plot not available.</div>'">
+    </div>
+    {% endif %}
+    {% if plots.calibration_curve %}
+    <div class="chart-card chart-card-img">
+        <div class="chart-title">Calibration Curve</div>
+        <img src="/artifacts/calibration_curve.png" alt="Calibration Curve" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Plot not available.</div>'">
+    </div>
+    {% endif %}
+</div>
+
+<!-- Regression metrics -->
+<div class="section">
+    <h2 class="section-title">Schedule Slip Regression</h2>
+    <div class="cards-grid cards-grid-4">
+        <div class="card card-stat">
+            <div class="card-stat-label">MAE</div>
+            <div class="card-stat-value">{{ metrics.regression.mae | default('--') }}</div>
+            <div class="card-stat-sub">days</div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">RMSE</div>
+            <div class="card-stat-value">{{ metrics.regression.rmse | default('--') }}</div>
+            <div class="card-stat-sub">days</div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">R2</div>
+            <div class="card-stat-value {% if metrics.regression.r2 and metrics.regression.r2 > 0.7 %}text-success{% endif %}">
+                {{ metrics.regression.r2 | default('--') }}
+            </div>
+        </div>
+        <div class="card card-stat">
+            <div class="card-stat-label">P90 Abs Error</div>
+            <div class="card-stat-value">{{ metrics.regression.p90_absolute_error | default('--') }}</div>
+            <div class="card-stat-sub">days</div>
+        </div>
+    </div>
+</div>
+
+<!-- Regression plots -->
+<div class="charts-row">
+    {% if plots.residual_plot %}
+    <div class="chart-card chart-card-img">
+        <div class="chart-title">Residual Plot</div>
+        <img src="/artifacts/residual_plot.png" alt="Residual Plot" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Plot not available.</div>'">
+    </div>
+    {% endif %}
+    {% if plots.prediction_vs_actual %}
+    <div class="chart-card chart-card-img">
+        <div class="chart-title">Predicted vs Actual</div>
+        <img src="/artifacts/prediction_vs_actual.png" alt="Predicted vs Actual" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Plot not available.</div>'">
+    </div>
+    {% endif %}
+</div>
+
+<!-- SHAP plots -->
+<div class="section">
+    <h2 class="section-title">SHAP Feature Importance</h2>
+    <div class="charts-row">
+        {% if plots.shap_clf %}
+        <div class="chart-card chart-card-img">
+            <div class="chart-title">Cost Overrun - Feature Importance</div>
+            <img src="/artifacts/shap_clf_summary.png" alt="SHAP Classification" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Run evaluate to generate SHAP plots.</div>'">
+        </div>
+        {% endif %}
+        {% if plots.shap_reg %}
+        <div class="chart-card chart-card-img">
+            <div class="chart-title">Schedule Slip - Feature Importance</div>
+            <img src="/artifacts/shap_reg_summary.png" alt="SHAP Regression" class="metric-plot-img" onerror="this.parentElement.innerHTML='<div class=chart-placeholder>Run evaluate to generate SHAP plots.</div>'">
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Slice evaluation -->
+{% if metrics.slices %}
+<div class="section">
+    <h2 class="section-title">Slice-Based Evaluation</h2>
+    <p class="section-desc">Performance broken down by program type, contractor size, and risk category.</p>
+
+    {% for slice_col, slice_data in metrics.slices.items() %}
+    <h3 class="subsection-title">By {{ slice_col | replace('_', ' ') | title }}</h3>
+    <div class="table-container">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>{{ slice_col | replace('_', ' ') | title }}</th>
+                    <th>N Samples</th>
+                    <th>ROC-AUC</th>
+                    <th>F1</th>
+                    <th>MAE (days)</th>
+                    <th>R2</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for value, slice_metrics in slice_data.items() %}
+                <tr>
+                    <td><strong>{{ value }}</strong></td>
+                    <td>{{ slice_metrics.n_samples | default('--') }}</td>
+                    <td>{{ slice_metrics.roc_auc | default('N/A') }}</td>
+                    <td>{{ slice_metrics.f1 | default('N/A') }}</td>
+                    <td>{{ slice_metrics.mae | default('N/A') }}</td>
+                    <td>{{ slice_metrics.r2 | default('N/A') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}

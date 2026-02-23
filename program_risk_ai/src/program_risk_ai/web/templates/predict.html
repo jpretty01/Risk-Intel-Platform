@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+{% block title %}Predict - Program Risk AI{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">Risk Prediction</h1>
+    <p class="page-subtitle">
+        Enter program metrics to predict cost overrun probability and schedule slip days.
+    </p>
+</div>
+
+<div class="predict-layout">
+    <!-- Input form -->
+    <div class="predict-form-panel">
+        <form id="predict-form" class="predict-form" onsubmit="submitPrediction(event)">
+
+            <div class="form-section">
+                <h3 class="form-section-title">EVM Metrics</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="cpi" class="form-label">CPI <span class="form-hint">(EV/AC)</span></label>
+                        <input type="number" id="cpi" name="cpi" class="form-input" value="0.92" min="0.1" max="3.0" step="0.001" required>
+                        <span class="form-desc">Cost Performance Index. Values below 1.0 indicate overrun.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="spi" class="form-label">SPI <span class="form-hint">(EV/PV)</span></label>
+                        <input type="number" id="spi" name="spi" class="form-input" value="0.88" min="0.1" max="3.0" step="0.001" required>
+                        <span class="form-desc">Schedule Performance Index. Values below 1.0 indicate delay.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="cv" class="form-label">CV ($M)</label>
+                        <input type="number" id="cv" name="cv" class="form-input" value="-4.2" step="0.01">
+                        <span class="form-desc">Cost Variance (EV - AC). Negative = overrun.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="sv" class="form-label">SV ($M)</label>
+                        <input type="number" id="sv" name="sv" class="form-input" value="-6.1" step="0.01">
+                        <span class="form-desc">Schedule Variance (EV - PV). Negative = behind schedule.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="tcpi" class="form-label">TCPI</label>
+                        <input type="number" id="tcpi" name="tcpi" class="form-input" value="1.09" min="0.0" max="10.0" step="0.001">
+                        <span class="form-desc">To-Complete Performance Index.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="vac_pct" class="form-label">VAC %</label>
+                        <input type="number" id="vac_pct" name="vac_pct" class="form-input" value="-0.08" step="0.001">
+                        <span class="form-desc">Variance at Completion as fraction of BAC.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="eac_growth_pct" class="form-label">EAC Growth %</label>
+                        <input type="number" id="eac_growth_pct" name="eac_growth_pct" class="form-input" value="0.09" step="0.001">
+                        <span class="form-desc">EAC growth as fraction of BAC.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="bac_millions" class="form-label">BAC ($M)</label>
+                        <input type="number" id="bac_millions" name="bac_millions" class="form-input" value="120.0" min="0.01" step="0.1" required>
+                        <span class="form-desc">Budget at Completion in millions USD.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Risk Register</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="open_risks_count" class="form-label">Open Risks</label>
+                        <input type="number" id="open_risks_count" name="open_risks_count" class="form-input" value="12" min="0" max="200" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="avg_risk_score" class="form-label">Avg Risk Score</label>
+                        <input type="number" id="avg_risk_score" name="avg_risk_score" class="form-input" value="6.5" min="1.0" max="9.0" step="0.1">
+                        <span class="form-desc">1-9 scale (9 = highest risk).</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="newly_added_risks" class="form-label">New Risks This Period</label>
+                        <input type="number" id="newly_added_risks" name="newly_added_risks" class="form-input" value="3" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="closed_risks" class="form-label">Closed Risks This Period</label>
+                        <input type="number" id="closed_risks" name="closed_risks" class="form-input" value="1" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="top_risk_category" class="form-label">Top Risk Category</label>
+                        <select id="top_risk_category" name="top_risk_category" class="form-select">
+                            <option value="Technical" selected>Technical</option>
+                            <option value="Schedule">Schedule</option>
+                            <option value="Cost">Cost</option>
+                            <option value="Programmatic">Programmatic</option>
+                            <option value="External">External</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Change Control</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="change_requests_open" class="form-label">Open CRs</label>
+                        <input type="number" id="change_requests_open" name="change_requests_open" class="form-input" value="5" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="change_requests_approved" class="form-label">Approved CRs</label>
+                        <input type="number" id="change_requests_approved" name="change_requests_approved" class="form-input" value="2" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="change_requests_rejected" class="form-label">Rejected CRs</label>
+                        <input type="number" id="change_requests_rejected" name="change_requests_rejected" class="form-input" value="1" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="scope_change_index" class="form-label">Scope Change Index</label>
+                        <input type="number" id="scope_change_index" name="scope_change_index" class="form-input" value="0.35" min="0.0" max="1.0" step="0.01">
+                        <span class="form-desc">0 = no scope change, 1 = maximum scope pressure.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Staffing</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="planned_fte" class="form-label">Planned FTE</label>
+                        <input type="number" id="planned_fte" name="planned_fte" class="form-input" value="85.0" min="0.1" step="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="actual_fte" class="form-label">Actual FTE</label>
+                        <input type="number" id="actual_fte" name="actual_fte" class="form-input" value="72.0" min="0.1" step="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="fte_utilization_ratio" class="form-label">FTE Utilization</label>
+                        <input type="number" id="fte_utilization_ratio" name="fte_utilization_ratio" class="form-input" value="0.847" min="0.0" max="2.0" step="0.001">
+                        <span class="form-desc">Actual / Planned FTE.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="attrition_events" class="form-label">Attrition Events</label>
+                        <input type="number" id="attrition_events" name="attrition_events" class="form-input" value="2" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="skill_gap_index" class="form-label">Skill Gap Index</label>
+                        <input type="number" id="skill_gap_index" name="skill_gap_index" class="form-input" value="0.28" min="0.0" max="1.0" step="0.01">
+                        <span class="form-desc">0 = no gap, 1 = severe skill shortfall.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <h3 class="form-section-title">Program Context</h3>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="sentiment_score" class="form-label">Sentiment Score</label>
+                        <input type="number" id="sentiment_score" name="sentiment_score" class="form-input" value="-0.4" min="-1.0" max="1.0" step="0.01">
+                        <span class="form-desc">-1 = very negative narrative, +1 = very positive.</span>
+                    </div>
+                    <div class="form-group">
+                        <label for="week_number" class="form-label">Week Number</label>
+                        <input type="number" id="week_number" name="week_number" class="form-input" value="34" min="1" max="520" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label for="program_type" class="form-label">Program Type</label>
+                        <select id="program_type" name="program_type" class="form-select">
+                            <option value="C2">C2</option>
+                            <option value="ISR" selected>ISR</option>
+                            <option value="Logistics">Logistics</option>
+                            <option value="Cyber">Cyber</option>
+                            <option value="Training">Training</option>
+                            <option value="Sustainment">Sustainment</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="contractor_size" class="form-label">Contractor Size</label>
+                        <select id="contractor_size" name="contractor_size" class="form-select">
+                            <option value="Large" selected>Large</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Small">Small</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" id="predict-btn" class="btn btn-primary btn-lg">
+                    Run Prediction
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="resetForm()">
+                    Reset to Defaults
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Results panel -->
+    <div class="predict-results-panel">
+        <div id="results-placeholder" class="results-placeholder">
+            <div class="placeholder-icon">R</div>
+            <div class="placeholder-text">Fill in the form and click Run Prediction to see results.</div>
+        </div>
+
+        <div id="results-content" class="hidden">
+            <!-- Risk level banner -->
+            <div id="risk-banner" class="risk-banner">
+                <div class="risk-banner-label">Risk Level</div>
+                <div id="risk-level-text" class="risk-level-text">--</div>
+            </div>
+
+            <!-- Prediction metrics -->
+            <div class="result-metrics-grid">
+                <div class="result-metric">
+                    <div class="result-metric-label">Overrun Probability</div>
+                    <div id="result-prob" class="result-metric-value">--</div>
+                </div>
+                <div class="result-metric">
+                    <div class="result-metric-label">Overrun Predicted</div>
+                    <div id="result-label" class="result-metric-value">--</div>
+                </div>
+                <div class="result-metric">
+                    <div class="result-metric-label">Schedule Slip</div>
+                    <div id="result-slip" class="result-metric-value">--</div>
+                </div>
+                <div class="result-metric">
+                    <div class="result-metric-label">Run ID</div>
+                    <div id="result-run-id" class="result-metric-value result-metric-small">--</div>
+                </div>
+            </div>
+
+            <!-- Probability gauge -->
+            <div class="gauge-container">
+                <canvas id="prob-gauge" height="160"></canvas>
+            </div>
+
+            <!-- SHAP explanations -->
+            <div class="shap-panel">
+                <h4 class="shap-panel-title">Top Cost Overrun Drivers (SHAP)</h4>
+                <div id="shap-clf-list" class="shap-list"></div>
+            </div>
+
+            <div class="shap-panel">
+                <h4 class="shap-panel-title">Top Schedule Slip Drivers (SHAP)</h4>
+                <div id="shap-reg-list" class="shap-list"></div>
+            </div>
+
+            <div class="result-meta">
+                <span id="result-timestamp" class="result-timestamp"></span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var gaugeChart = null;
+
+function submitPrediction(event) {
+    event.preventDefault();
+
+    var btn = document.getElementById('predict-btn');
+    btn.disabled = true;
+    btn.textContent = 'Running...';
+
+    var form = document.getElementById('predict-form');
+    var formData = new FormData(form);
+    var payload = {};
+
+    // Parse all form fields into the correct types.
+    var intFields = ['open_risks_count', 'newly_added_risks', 'closed_risks',
+                     'change_requests_open', 'change_requests_approved',
+                     'change_requests_rejected', 'attrition_events', 'week_number'];
+    var strFields = ['program_type', 'contractor_size', 'top_risk_category'];
+
+    formData.forEach(function(value, key) {
+        if (strFields.indexOf(key) !== -1) {
+            payload[key] = value;
+        } else if (intFields.indexOf(key) !== -1) {
+            payload[key] = parseInt(value, 10);
+        } else {
+            payload[key] = parseFloat(value);
+        }
+    });
+
+    fetch('http://localhost:8000/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    })
+    .then(function(response) {
+        if (!response.ok) {
+            return response.json().then(function(err) { throw new Error(JSON.stringify(err)); });
+        }
+        return response.json();
+    })
+    .then(function(data) {
+        btn.disabled = false;
+        btn.textContent = 'Run Prediction';
+        showResults(data);
+    })
+    .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = 'Run Prediction';
+        showError(err.message);
+    });
+}
+
+function showResults(data) {
+    document.getElementById('results-placeholder').classList.add('hidden');
+    var content = document.getElementById('results-content');
+    content.classList.remove('hidden');
+
+    // Risk level banner.
+    var banner = document.getElementById('risk-banner');
+    var riskColors = { 'LOW': '#10b981', 'MEDIUM': '#f59e0b', 'HIGH': '#ef4444', 'CRITICAL': '#7c3aed' };
+    banner.style.borderColor = riskColors[data.risk_level] || '#6b7280';
+    document.getElementById('risk-level-text').textContent = data.risk_level;
+    document.getElementById('risk-level-text').style.color = riskColors[data.risk_level] || '#6b7280';
+
+    // Metrics.
+    document.getElementById('result-prob').textContent = (data.cost_overrun_probability * 100).toFixed(1) + '%';
+    document.getElementById('result-label').textContent = data.cost_overrun_label === 1 ? 'Yes' : 'No';
+    document.getElementById('result-slip').textContent = data.schedule_slip_days_pred.toFixed(1) + ' days';
+    document.getElementById('result-run-id').textContent = data.run_id;
+    document.getElementById('result-timestamp').textContent = 'Predicted at: ' + data.timestamp;
+
+    // Probability gauge (doughnut chart).
+    renderGauge(data.cost_overrun_probability);
+
+    // SHAP features.
+    renderShapList('shap-clf-list', data.top_features_clf || []);
+    renderShapList('shap-reg-list', data.top_features_reg || []);
+}
+
+function renderGauge(prob) {
+    var ctx = document.getElementById('prob-gauge');
+    if (!ctx) return;
+    if (gaugeChart) { gaugeChart.destroy(); }
+
+    var pct = prob * 100;
+    var remaining = 100 - pct;
+    var color = pct < 30 ? '#10b981' : pct < 55 ? '#f59e0b' : pct < 75 ? '#ef4444' : '#7c3aed';
+
+    gaugeChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            datasets: [{
+                data: [pct, remaining],
+                backgroundColor: [color, '#e5e7eb'],
+                borderWidth: 0,
+            }]
+        },
+        options: {
+            cutout: '75%',
+            rotation: -90,
+            circumference: 180,
+            plugins: {
+                legend: { display: false },
+                tooltip: { enabled: false },
+            },
+        },
+        plugins: [{
+            id: 'gaugeLabel',
+            afterDraw: function(chart) {
+                var ctx2 = chart.ctx;
+                var cx = chart.chartArea.left + (chart.chartArea.right - chart.chartArea.left) / 2;
+                var cy = chart.chartArea.bottom;
+                ctx2.save();
+                ctx2.font = 'bold 22px sans-serif';
+                ctx2.fillStyle = color;
+                ctx2.textAlign = 'center';
+                ctx2.fillText(pct.toFixed(1) + '%', cx, cy - 10);
+                ctx2.font = '12px sans-serif';
+                ctx2.fillStyle = '#6b7280';
+                ctx2.fillText('Overrun Probability', cx, cy + 8);
+                ctx2.restore();
+            }
+        }]
+    });
+}
+
+function renderShapList(containerId, features) {
+    var container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!features || features.length === 0) {
+        container.innerHTML = '<div class="shap-empty">No SHAP data available. Ensure models are trained.</div>';
+        return;
+    }
+
+    var maxAbs = Math.max.apply(null, features.map(function(f) { return Math.abs(f.shap_value); }));
+    var html = '';
+    features.slice(0, 8).forEach(function(f) {
+        var barWidth = maxAbs > 0 ? Math.abs(f.shap_value) / maxAbs * 100 : 0;
+        var isPos = f.shap_value > 0;
+        var barColor = isPos ? '#ef4444' : '#10b981';
+        var sign = isPos ? '+' : '';
+        html += '<div class="shap-row">';
+        html += '<div class="shap-feat-name" title="' + f.feature + '">' + f.feature + '</div>';
+        html += '<div class="shap-bar-container">';
+        html += '<div class="shap-bar" style="width:' + barWidth.toFixed(1) + '%;background:' + barColor + '"></div>';
+        html += '</div>';
+        html += '<div class="shap-val ' + (isPos ? 'shap-pos' : 'shap-neg') + '">' + sign + f.shap_value.toFixed(4) + '</div>';
+        html += '</div>';
+    });
+    container.innerHTML = html;
+}
+
+function showError(message) {
+    document.getElementById('results-placeholder').classList.add('hidden');
+    var content = document.getElementById('results-content');
+    content.classList.remove('hidden');
+    content.innerHTML = '<div class="alert alert-danger"><strong>Prediction Error</strong><br>' + message + '<br><br>Make sure the API server is running: <code>python -m program_risk_ai.cli serve-api</code></div>';
+}
+
+function resetForm() {
+    document.getElementById('predict-form').reset();
+    document.getElementById('results-content').classList.add('hidden');
+    document.getElementById('results-placeholder').classList.remove('hidden');
+    if (gaugeChart) { gaugeChart.destroy(); gaugeChart = null; }
+}
+</script>
+{% endblock %}
